@@ -34,6 +34,20 @@ for tur in ('checkpoints', 'diffusion_models', 'text_encoders', 'vae', 'audio_en
 dosyalar = folder_paths.get_filename_list('diffusion_models')
 k('sahte_depo_okundu', 'test_model.safetensors' in dosyalar, dosyalar)
 k('ffmpeg', subprocess.run(['ffmpeg', '-version'], capture_output=True).returncode == 0, 'ffmpeg')
-k('sshd_baslatici', os.path.exists('/start.sh'), '/start.sh')
+ince = os.environ.get('MVS_IMAJ_TUR') == 'ince'
+k('sshd_baslatici', os.path.exists('/start.sh'), '/start.sh', zorunlu=not ince)
+if ince:
+    import importlib.metadata as md, glob
+    try:
+        import sageattention
+        sv = md.version('sageattention')
+        so = [os.path.basename(x) for x in glob.glob(os.path.dirname(sageattention.__file__) + '/*.so')]
+        k('sageattention_2_2', sv.startswith('2.2'), {'surum': sv, 'cekirdekler': so})
+    except Exception as e:
+        k('sageattention_2_2', False, str(e))
+    torchlar = [d for p in sys.path if os.path.isdir(p) for d in os.listdir(p) if d.startswith('torch-') and d.endswith('.dist-info')]
+    k('tek_torch_kurulumu', len(torchlar) == 1, torchlar)
+    k('python3_venv', sys.prefix == '/opt/venv', sys.prefix)
+    k('curl_bekci_icin', subprocess.run(['curl', '--version'], capture_output=True).returncode == 0, 'curl')
 print(json.dumps({'ok': ok, 'kontroller': r}, ensure_ascii=False, indent=1))
 sys.exit(0 if ok else 1)

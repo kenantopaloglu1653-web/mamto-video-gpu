@@ -1,0 +1,56 @@
+# Mamto Video Studio GPU imaji: derle -> GPU'suz kontrol (torch/CUDA, ComfyUI, dugum yuklemesi, model yolu) -> ghcr.io'ya yukle.
+name: MVS GPU imaji (ince)
+on:
+  workflow_dispatch:
+    inputs:
+      etiket:
+        description: 'Imaj etiketi'
+        default: 'ince-1'
+permissions:
+  contents: read
+  packages: write
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}     # tee kullanilan adimlarda hatalar gizlenmesin
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disk alani ac
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost /opt/hostedtoolcache || true
+          df -h /
+      - name: Sahip adi (kucuk harf)
+        run: echo "IMAJ=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mamto-video-gpu:${{ inputs.etiket }}" >> $GITHUB_ENV
+      - name: Derle
+        run: DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.slim -t "$IMAJ" . 2>&1 | tee derleme.log
+      - name: Kontrol - imaj icinde torch/CUDA, ComfyUI, dugumler, model yolu (sahte depo ile)
+        run: |
+          mkdir -p sahte_depo/mvs-modeller/models/diffusion_models
+          head -c 1024 /dev/urandom > sahte_depo/mvs-modeller/models/diffusion_models/test_model.safetensors
+          docker run --rm -v "$PWD/sahte_depo:/workspace-global:ro" -v "$PWD/test:/test:ro" "$IMAJ" \
+            python3 /test/imaj_kontrol.py | tee kontrol.json
+      - name: Kontrol - ComfyUI ve ozel dugumler CPU ile yuklenir mi
+        run: |
+          docker run --rm -v "$PWD/sahte_depo:/workspace-global:ro" "$IMAJ" \
+            bash -c "cd /opt/ComfyUI && timeout 600 python3 main.py --cpu --quick-test-for-ci 2>&1 | tail -60" | tee dugum_yukleme.log
+          ! grep -E "IMPORT FAILED|Cannot import" dugum_yukleme.log
+      - name: Giris ve yukle
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAJ" | tee push.log
+          docker inspect --format='{{index .RepoDigests 0}}' "$IMAJ" > digest.txt
+          docker image inspect "$IMAJ" --format='{{.Size}}' > boyut.txt
+          cat digest.txt boyut.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: imaj-raporu
+          path: |
+            kontrol.json
+            dugum_yukleme.log
+            digest.txt
+            boyut.txt
+            derleme.log
