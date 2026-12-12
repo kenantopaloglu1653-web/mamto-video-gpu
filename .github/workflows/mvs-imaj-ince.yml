@@ -6,6 +6,9 @@ on:
       etiket:
         description: 'Imaj etiketi'
         default: 'ince-1'
+      sage_mimari:
+        description: 'SageAttention hedef mimarileri (TORCH_CUDA_ARCH_LIST)'
+        default: '8.6;8.9;12.0'
 permissions:
   contents: read
   packages: write
@@ -28,7 +31,7 @@ jobs:
         run: |
           df -h / ; free -g
           set +e
-          DOCKER_BUILDKIT=1 docker build --progress=plain --target derleyici -f docker/Dockerfile.slim -t mvs-derleyici . > derleme1.log 2>&1
+          DOCKER_BUILDKIT=1 docker build --progress=plain --build-arg SAGE_MIMARI="${{ inputs.sage_mimari }}" --target derleyici -f docker/Dockerfile.slim -t mvs-derleyici . > derleme1.log 2>&1
           d=$?
           set -e
           grep -E "^#[0-9]+ (\[|DONE|ERROR)|error:|Error|Target compute|\.whl" derleme1.log | tail -80 || true
@@ -38,7 +41,7 @@ jobs:
         run: |
           df -h /
           set +e
-          DOCKER_BUILDKIT=1 docker build --progress=plain -f docker/Dockerfile.slim -t "$IMAJ" . > derleme.log 2>&1
+          DOCKER_BUILDKIT=1 docker build --progress=plain --build-arg SAGE_MIMARI="${{ inputs.sage_mimari }}" -f docker/Dockerfile.slim -t "$IMAJ" . > derleme.log 2>&1
           d=$?
           set -e
           grep -E "^#[0-9]+ (\[|DONE|ERROR)|error:|Error|sageattention|torch " derleme.log | tail -60 || true
