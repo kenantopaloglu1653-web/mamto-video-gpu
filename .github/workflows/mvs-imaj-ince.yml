@@ -27,13 +27,23 @@ jobs:
       - name: Derle - asama 1 (SageAttention tekerlegi)
         run: |
           df -h / ; free -g
-          DOCKER_BUILDKIT=1 docker build --progress=plain --target derleyici -f docker/Dockerfile.slim -t mvs-derleyici . 2>&1 | tee derleme1.log | grep -E "^#[0-9]+ (\[|DONE|ERROR)|error|Error|Target compute|\.whl" || true
-          test ${PIPESTATUS[0]} -eq 0
+          set +e
+          DOCKER_BUILDKIT=1 docker build --progress=plain --target derleyici -f docker/Dockerfile.slim -t mvs-derleyici . > derleme1.log 2>&1
+          d=$?
+          set -e
+          grep -E "^#[0-9]+ (\[|DONE|ERROR)|error:|Error|Target compute|\.whl" derleme1.log | tail -80 || true
+          tail -40 derleme1.log
+          test $d -eq 0
       - name: Derle - asama 2 (calisma imaji)
         run: |
           df -h /
-          DOCKER_BUILDKIT=1 docker build --progress=plain -f docker/Dockerfile.slim -t "$IMAJ" . 2>&1 | tee derleme.log | grep -E "^#[0-9]+ (\[|DONE|ERROR)|error|Error|sageattention|torch " || true
-          test ${PIPESTATUS[0]} -eq 0
+          set +e
+          DOCKER_BUILDKIT=1 docker build --progress=plain -f docker/Dockerfile.slim -t "$IMAJ" . > derleme.log 2>&1
+          d=$?
+          set -e
+          grep -E "^#[0-9]+ (\[|DONE|ERROR)|error:|Error|sageattention|torch " derleme.log | tail -60 || true
+          tail -30 derleme.log
+          test $d -eq 0
           docker image ls
       - name: Kontrol - imaj icinde torch/CUDA, ComfyUI, dugumler, model yolu (sahte depo ile)
         run: |
