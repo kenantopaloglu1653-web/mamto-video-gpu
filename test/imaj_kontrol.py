@@ -48,6 +48,16 @@ if ince:
     torchlar = [d for p in sys.path if os.path.isdir(p) for d in os.listdir(p) if d.startswith('torch-') and d.endswith('.dist-info')]
     k('tek_torch_kurulumu', len(torchlar) == 1, torchlar)
     k('python3_venv', sys.prefix == '/opt/venv', sys.prefix)
+    if os.environ.get('MVS_IMAJ_SURUM', '').startswith('ince-2'):
+        import sysconfig, shutil
+        inc = sysconfig.get_paths()['include']
+        k('gcc_triton_icin', shutil.which('gcc') is not None, shutil.which('gcc'))
+        k('python_h_triton_icin', os.path.exists(os.path.join(inc, 'Python.h')), inc)
+        try:
+            import triton
+            k('triton', True, triton.__version__)
+        except Exception as e:
+            k('triton', False, str(e))
     k('curl_bekci_icin', subprocess.run(['curl', '--version'], capture_output=True).returncode == 0, 'curl')
 print(json.dumps({'ok': ok, 'kontroller': r}, ensure_ascii=False, indent=1))
 sys.exit(0 if ok else 1)

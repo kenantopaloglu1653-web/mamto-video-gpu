@@ -1,0 +1,24 @@
+# syntax=docker/dockerfile:1.7
+# Mamto Video Studio GPU imaji - ince-2 (ince-1 uzerine KUCUK katman; ince-1 degistirilmez, digest ile sabit).
+# Neden: ince-1'de SageAttention 2.2 kurulu ama Triton calisma aninda kucuk bir C parcasini derlemek icin gcc ve
+# Python basliklari (Python.h) ister; A6000 testinde "Failed to find C compiler" ile SDPA'ya dusuldu (13.12.2026).
+# Eklenen: gcc + libc6-dev + python3.12-dev (Ubuntu 24.04 sistem Python'u = /opt/venv Python'u). Baska bir sey yok.
+ARG TABAN=ghcr.io/kenantopaloglu1653-web/mamto-video-gpu@sha256:b929e287994ad29fae2b0bbf2742f2dabf09fc851f6c25ec6f95ad269e7a98ee
+FROM ${TABAN}
+ARG TABAN
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev python3.12-dev \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+ENV CC=gcc MVS_IMAJ_SURUM=ince-2 MVS_IMAJ_TABAN=${TABAN}
+# Derleme zinciri dogrulamasi (GPU'suz): sysconfig'in gosterdigi Python.h ile C eklentisi derlenip ice aktarilir.
+RUN python3 - <<'P'
+import os, subprocess, sysconfig, tempfile, importlib.util
+inc = sysconfig.get_paths()['include']
+assert os.path.exists(os.path.join(inc, 'Python.h')), 'Python.h yok: ' + inc
+d = tempfile.mkdtemp(); c = os.path.join(d, 'mvs_cc.c')
+open(c, 'w').write('#include <Python.h>\nstatic struct PyModuleDef m={PyModuleDef_HEAD_INIT,"mvs_cc",0,-1,0};\n'
+                   'PyMODINIT_FUNC PyInit_mvs_cc(void){return PyModule_Create(&m);}\n')
+so = os.path.join(d, 'mvs_cc' + sysconfig.get_config_var('EXT_SUFFIX'))
+subprocess.run(['gcc', '-shared', '-fPIC', '-O2', '-I', inc, c, '-o', so], check=True)
+s = importlib.util.spec_from_file_location('mvs_cc', so); s.loader.exec_module(importlib.util.module_from_spec(s))
+print('gcc + Python.h derleme zinciri OK', inc)
+P
