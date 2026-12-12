@@ -27,9 +27,13 @@ jobs:
           df -h /
       - name: Sahip adi (kucuk harf)
         run: echo "IMAJ=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mamto-video-gpu:${{ inputs.etiket }}" >> $GITHUB_ENV
+      - name: Takas alani (nvcc bellek tepeleri icin)
+        run: |
+          sudo swapoff -a || true; sudo fallocate -l 12G /mnt/takas && sudo chmod 600 /mnt/takas && sudo mkswap /mnt/takas && sudo swapon /mnt/takas; free -g
       - name: Derle - asama 1 (SageAttention tekerlegi)
         run: |
           df -h / ; free -g
+          ( while true; do sleep 300; echo "[izleme] $(date +%H:%M) $(free -m | awk '/Mem/{print "bellek "$3"/"$2" MB"}') $(df -h / | awk 'NR==2{print "disk "$4" bos"}') $(tail -c 300 derleme1.log 2>/dev/null | tr '\n' ' ' | tail -c 160)"; done ) &
           set +e
           DOCKER_BUILDKIT=1 docker build --progress=plain --build-arg SAGE_MIMARI="${{ inputs.sage_mimari }}" --target derleyici -f docker/Dockerfile.slim -t mvs-derleyici . > derleme1.log 2>&1
           d=$?

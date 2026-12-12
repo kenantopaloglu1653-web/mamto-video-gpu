@@ -10,13 +10,15 @@ ARG TORCH_SURUM=2.9.1
 ARG TORCH_INDEKS=https://download.pytorch.org/whl/cu130
 ARG SAGE_COMMIT=eed55afe8c3213a2e32a7d6aec150fd79d6e49f5
 ARG SAGE_MIMARI="8.6;8.9;12.0"
+ARG DERLEME_IS=2
+ARG NVCC_IS=1
 ENV DEBIAN_FRONTEND=noninteractive PIP_NO_CACHE_DIR=1
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv python3-dev git build-essential ninja-build \
     && rm -rf /var/lib/apt/lists/* && python3 -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 RUN pip install --index-url ${TORCH_INDEKS} torch==${TORCH_SURUM} && pip install setuptools wheel packaging
 RUN git clone https://github.com/thu-ml/SageAttention /tmp/sage && cd /tmp/sage && git checkout -q ${SAGE_COMMIT} \
-    && TORCH_CUDA_ARCH_LIST="${SAGE_MIMARI}" MAX_JOBS=4 EXT_PARALLEL=2 NVCC_APPEND_FLAGS="--threads 4" \
+    && TORCH_CUDA_ARCH_LIST="${SAGE_MIMARI}" MAX_JOBS=${DERLEME_IS} EXT_PARALLEL=1 NVCC_APPEND_FLAGS="--threads ${NVCC_IS}" \
        pip wheel --no-build-isolation --no-deps -w /tekerlek . && ls -la /tekerlek
 
 FROM nvidia/cuda:${CUDA_SURUM}-base-ubuntu24.04
