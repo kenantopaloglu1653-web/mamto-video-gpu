@@ -1,0 +1,10 @@
+# ComfyUI ek model yollari: RunPod Global Volume (salt okunur kullanilir; ComfyUI buraya yazmaz)
+mvs_global:
+  base_path: /workspace-global/mvs-modeller/
+  checkpoints: models/checkpoints/
+  diffusion_models: models/diffusion_models/
+  text_encoders: models/text_encoders/
+  vae: models/vae/
+  audio_encoders: models/audio_encoders/
+  upscale_models: models/upscale_models/
+  loras: models/loras/
