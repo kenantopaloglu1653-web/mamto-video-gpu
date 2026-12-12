@@ -20,5 +20,11 @@ jobs:
           grep -i "docker-content-digest" basliklar.txt
           DG=$(grep -i "docker-content-digest" basliklar.txt | awk '{print $2}' | tr -d '\r')
           BOYUT=$(jq '[.layers[]?.size] | add // 0' manifest.json)
+          if [ "$BOYUT" = "0" ]; then        # cok mimarili dizin: linux/amd64 alt manifestini oku
+            ALT=$(jq -r '[.manifests[] | select(.platform.architecture=="amd64")][0].digest' manifest.json)
+            curl -fsS -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+              "https://ghcr.io/v2/${IMAJ#ghcr.io/}/manifests/$ALT" -o alt.json
+            BOYUT=$(jq '[.layers[]?.size] | add // 0' alt.json)
+          fi
           echo "::notice title=imaj ${{ inputs.etiket }}::digest ${DG} katman_bayt ${BOYUT}"
           echo "GENEL ERISIM: TAMAM (giris yapmadan cekilebilir)"
