@@ -12,6 +12,9 @@ permissions:
 jobs:
   derle:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}     # tee kullanilan adimlarda hatalar gizlenmesin
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4

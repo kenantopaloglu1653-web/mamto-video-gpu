@@ -11,7 +11,10 @@ import torch
 k('torch', torch.__version__.startswith('2.'), torch.__version__)
 k('torch_cuda_13', str(torch.version.cuda).startswith('13.'), torch.version.cuda)
 k('cudnn', torch.backends.cudnn.version() is not None, torch.backends.cudnn.version())
-arch = torch.cuda.get_arch_list() if hasattr(torch.cuda, 'get_arch_list') else []
+try:
+    arch = torch._C._cuda_getArchFlags().split()          # derlenmis mimariler (GPU olmadan da okunur)
+except Exception:
+    arch = []
 k('sm_89_rtx4090', any(a in arch for a in ('sm_89', 'sm_90', 'sm_100', 'sm_120')) or 'compute_89' in str(arch), arch)
 k('sm_120_rtx5090', 'sm_120' in arch, arch, zorunlu=False)
 sys.path.insert(0, '/opt/ComfyUI')
