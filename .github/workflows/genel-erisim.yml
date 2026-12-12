@@ -1,0 +1,21 @@
+# Imaj GIRIS YAPMADAN (RunPod gibi) cekilebiliyor mu? Paket gorunurlugu Public degilse basarisiz olur.
+name: Genel erisim kontrolu
+on:
+  workflow_dispatch:
+    inputs:
+      etiket:
+        default: 'comfy0.48.2-2'
+permissions: {}
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kimliksiz manifest sorgusu
+        run: |
+          set -eo pipefail
+          IMAJ="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mamto-video-gpu"
+          TOKEN=$(curl -fsS "https://ghcr.io/token?scope=repository:${IMAJ#ghcr.io/}:pull" | jq -r .token)
+          curl -fsS -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+            "https://ghcr.io/v2/${IMAJ#ghcr.io/}/manifests/${{ inputs.etiket }}" -o manifest.json -D basliklar.txt
+          grep -i "docker-content-digest" basliklar.txt
+          echo "GENEL ERISIM: TAMAM (giris yapmadan cekilebilir)"
