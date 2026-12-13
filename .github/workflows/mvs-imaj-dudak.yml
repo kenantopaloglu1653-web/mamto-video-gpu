@@ -1,0 +1,64 @@
+# dudak-1: ince-2 uzerine LatentSync + MuseTalk icin ayri venvler (agirliksiz). Lisans disi paketler yok.
+name: MVS GPU imaji (dudak-1, dudak duzeltme katmani)
+on:
+  workflow_dispatch:
+    inputs:
+      taban:
+        description: 'Taban imaj (digest ile)'
+        default: 'ghcr.io/kenantopaloglu1653-web/mamto-video-gpu@sha256:9f0586394c664a42065d6194703b77a1478ab60a4342cc017e93dbf3bd6c3734'
+      etiket:
+        description: 'Imaj etiketi'
+        default: 'dudak-1'
+permissions:
+  contents: read
+  packages: write
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disk alani ac
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache || true; df -h /
+      - name: Sahip adi (kucuk harf)
+        run: echo "IMAJ=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mamto-video-gpu:${{ inputs.etiket }}" >> $GITHUB_ENV
+      - name: Derle
+        run: |
+          DOCKER_BUILDKIT=1 docker build --progress=plain --build-arg TABAN="${{ inputs.taban }}" -f docker/Dockerfile.dudak -t "$IMAJ" . 2>&1 | tee derleme.log | grep -E "^#[0-9]+ (\[|DONE|ERROR)|OK|error" | tail -40
+          docker image ls
+      - name: Kontrol - imaj (torch/CUDA, ComfyUI, Sage, gcc/Python.h)
+        run: |
+          mkdir -p sahte_depo/mvs-modeller/models/diffusion_models
+          head -c 1024 /dev/urandom > sahte_depo/mvs-modeller/models/diffusion_models/test_model.safetensors
+          docker run --rm -v "$PWD/sahte_depo:/workspace-global:ro" -v "$PWD/test:/test:ro" "$IMAJ" \
+            python3 /test/imaj_kontrol.py | tee kontrol.json
+      - name: Kontrol - dudak katmani (venv, ust kod, MediaPipe, lisans)
+        run: |
+          docker run --rm -v "$PWD/test:/test:ro" "$IMAJ" python3 /test/dudak_kontrol.py | tee dudak_kontrol.json
+      - name: Kontrol - ComfyUI ve dugumler CPU ile yuklenir mi
+        run: |
+          docker run --rm -v "$PWD/sahte_depo:/workspace-global:ro" "$IMAJ" \
+            bash -c "cd /opt/ComfyUI && timeout 600 python3 main.py --cpu --quick-test-for-ci 2>&1 | tail -40" | tee dugum_yukleme.log
+          ! grep -E "IMPORT FAILED|Cannot import" dugum_yukleme.log
+      - name: Boyut farki (taban ile)
+        run: |
+          docker pull -q "${{ inputs.taban }}" >/dev/null
+          echo "taban $(docker image inspect '${{ inputs.taban }}' --format '{{.Size}}')  yeni $(docker image inspect "$IMAJ" --format '{{.Size}}')" | tee boyut.txt
+      - name: Giris ve yukle
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAJ" | tail -3
+          docker inspect --format='{{index .RepoDigests 0}}' "$IMAJ" | tee digest.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: imaj-raporu-dudak1
+          path: |
+            kontrol.json
+            dudak_kontrol.json
+            dugum_yukleme.log
+            digest.txt
+            boyut.txt

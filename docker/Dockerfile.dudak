@@ -1,0 +1,42 @@
+# syntax=docker/dockerfile:1.7
+# Mamto Video Studio GPU imaji - dudak-1: ince-2 (digest ile sabit) + dudak duzeltme katmani icin AYRI Python ortamlari.
+# ComfyUI / Wan 2.2 ortamina (torch 2.9.1 cu130) DOKUNULMAZ; LatentSync ve MuseTalk kendi venv'lerinde (Python 3.10,
+# torch 2.5.1 cu121) calisir. Iki venv ayni torch dosyalarini sabit baglantiyla (hardlink) paylasir.
+# Model AGIRLIGI ICERMEZ (oturumda indirilir). InsightFace, mmcv/mmpose/mmdet ve BiSeNet agirliklari KURULMAZ
+# (lisans: ticari olmayan arastirma); yuz noktalari MediaPipe (Apache-2.0) ile.
+ARG TABAN=ghcr.io/kenantopaloglu1653-web/mamto-video-gpu@sha256:9f0586394c664a42065d6194703b77a1478ab60a4342cc017e93dbf3bd6c3734
+FROM ${TABAN}
+ARG TABAN
+ARG LS_COMMIT=a229c3948406bc2cf6eaf4873e662e70c6a04746
+ARG MT_COMMIT=c7513c27150a86d8c11222a5058940269fd06196
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 git \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+RUN mkdir -p /opt/dudak && cd /opt/dudak \
+    && git init -q LatentSync && git -C LatentSync fetch -q --depth 1 https://github.com/bytedance/LatentSync.git ${LS_COMMIT} \
+    && git -C LatentSync checkout -q FETCH_HEAD \
+    && git init -q MuseTalk && git -C MuseTalk fetch -q --depth 1 https://github.com/TMElyralab/MuseTalk.git ${MT_COMMIT} \
+    && git -C MuseTalk checkout -q FETCH_HEAD \
+    && rm -rf LatentSync/.git MuseTalk/.git LatentSync/assets MuseTalk/assets MuseTalk/data
+ENV UV_PYTHON_INSTALL_DIR=/opt/dudak/python UV_LINK_MODE=hardlink UV_CACHE_DIR=/opt/dudak/.uvcache
+# uv yalniz derlemede (ComfyUI venv'ine kurulmaz): gecici --target klasoru, sonda silinir
+RUN python3 -m pip install -q --target /opt/dudak/.uvbin uv && ln -s /opt/dudak/.uvbin/bin/uv /usr/local/bin/uv \
+    && uv python install 3.10 \
+    && uv venv -q --python 3.10 /opt/dudak/venv_ls && uv venv -q --python 3.10 /opt/dudak/venv_mt \
+    && for v in venv_ls venv_mt; do \
+         uv pip install -q --python /opt/dudak/$v/bin/python --index-url https://download.pytorch.org/whl/cu121 \
+           torch==2.5.1 torchvision==0.20.1 ; done \
+    && uv pip install -q --python /opt/dudak/venv_ls/bin/python \
+         diffusers==0.32.2 transformers==4.48.0 decord==0.6.0 accelerate==0.26.1 einops==0.7.0 omegaconf==2.3.0 \
+         opencv-python-headless==4.9.0.80 mediapipe==0.10.18 librosa==0.10.1 imageio==2.31.1 imageio-ffmpeg==0.5.1 \
+         kornia==0.8.0 numpy==1.26.4 huggingface-hub==0.30.2 soundfile==0.12.1 matplotlib ffmpeg-python==0.2.0 \
+         python_speech_features==0.6 tqdm \
+    && uv pip install -q --python /opt/dudak/venv_mt/bin/python \
+         diffusers==0.30.2 accelerate==0.28.0 transformers==4.39.2 numpy==1.26.4 opencv-python-headless==4.9.0.80 \
+         soundfile==0.12.1 librosa==0.11.0 einops==0.8.1 omegaconf==2.3.0 huggingface-hub==0.30.2 mediapipe==0.10.18 tqdm \
+    && rm -rf /opt/dudak/.uvcache /opt/dudak/.uvbin /usr/local/bin/uv
+ENV MVS_DUDAK_KOK=/opt/dudak MVS_IMAJ_SURUM=ince-2-dudak-1 MVS_IMAJ_TABAN=${TABAN}
+# Lisans denetimi: ticari olmayan bagimliliklar kurulu OLMAMALI
+RUN for v in venv_ls venv_mt; do \
+      ! /opt/dudak/$v/bin/python -c "import insightface" 2>/dev/null || { echo "insightface kurulu: $v"; exit 1; }; \
+      ! /opt/dudak/$v/bin/python -c "import mmcv" 2>/dev/null || { echo "mmcv kurulu: $v"; exit 1; }; \
+    done; echo "lisans denetimi OK"
